@@ -139,8 +139,18 @@ INSERT INTO colour(id, name, code, hex, created_at) VALUES
 INSERT INTO settings(key, value) VALUES ('barcode_next', '1');
 `;
 
+// Sign-ins survive a restart: only the SHA-256 of a token is kept, never the token.
+const V2 = `
+CREATE TABLE app_session (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES app_user(id),
+  created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL
+);
+CREATE INDEX app_session_user ON app_session(user_id);
+`;
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'apparel_base', sql: V1 },
+  { version: 2, name: 'sessions', sql: V2 },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)!.version;

@@ -9,9 +9,11 @@ Each phase ends at a gate; the next phase starts only when it is met.
   stock ledger by variant and location, scan, search, size × colour stock grid, stock adjustments. Accept: tests in `test/catalog.test.ts`.
 - [~] **P0-03 GST per piece after discounts** (built 2026-12-24, `src/core/apparelGst.ts`): 5% / 18% by piece value, fixed-rate
   styles. Accept: a CA signs off the threshold basis and the sample bills (`docs/DECISIONS.md` D2). **Gate 0.**
-- [ ] **P0-04 Local HTTP API** on 127.0.0.1: setup, sign-in with mobile and PIN, catalogue, scan, search, stock grid. Port the
-  quickPOS server (Host allow-list, JSON-only writes, strict validation, body limit). Accept: HTTP tests for each route and refusal.
-- [ ] **P0-05 Sign-in and sessions** from quickPOS `auth.ts`: PIN lockout with back-off, manager approval.
+- [x] **P0-04 Local HTTP API** (2026-12-24, `src/http/server.ts`, `docs/API.md`): setup, sign-in, catalogue, scan, search, stock
+  grid, stock adjust, bill preview. quickPOS request checks (loopback Host, launch secret, JSON-only writes, request id, 2 MB).
+  Accept: `test/http.test.ts`.
+- [~] **P0-05 Sign-in and sessions** (built 2026-12-24, `src/services/auth.ts`): mobile + PIN, lockout with back-off, sessions
+  kept as token hashes, manager approval. Still to come: staff management routes, lock button, PIN reset.
 - [ ] **P0-06 Licence and trial** against the `apparel` product in PosiNext Cloud (copy the quickPOS licence client).
 - [ ] **P0-07 UI shell** (React + Vite) from `docs/mockups/pos-ui-mockup.html`: header, screens, keyboard map.
 - [ ] **P0-08 Windows desktop app** (Electron host and installer, from quickPOS `desktop/`).

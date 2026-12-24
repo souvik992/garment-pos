@@ -1,8 +1,8 @@
 {
-  "name": "posinext-apparel",
+  "name": "garment-pos",
   "version": "0.1.0",
   "private": true,
-  "description": "PosiNext Apparel: offline-first POS for Indian clothing and footwear shops. Zero runtime dependencies.",
+  "description": "Garment POS: offline-first POS for Indian clothing and footwear shops. Zero runtime dependencies.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test --test-concurrency=1 \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "start": "node src/main.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

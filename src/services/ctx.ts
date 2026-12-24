@@ -10,6 +10,7 @@ import { openDb, get, AppError } from '../store/db.ts';
 
 export type Role = 'owner' | 'manager' | 'cashier';
 export interface Actor { userId: string; role: Role; name: string }
+export interface Session extends Actor { token: string; lastSeen: number; savedAt: number }
 export interface Logger { info(msg: string, meta?: unknown): void; warn(msg: string, meta?: unknown): void; error(msg: string, meta?: unknown): void }
 
 export interface Ctx {
@@ -20,6 +21,7 @@ export interface Ctx {
   ids: IdGenerator;
   logger: Logger;
   events: EventEmitter;
+  sessions: Map<string, Session>;
   scryptCost: number;
   deviceCache: { id: string; outletId: string } | null;
 }
@@ -53,6 +55,7 @@ export function createCtx(o: CtxOptions): Ctx {
     ids: createIdGenerator(clock, rng),
     logger: o.logger ?? consoleLogger,
     events: new EventEmitter(),
+    sessions: new Map(),
     scryptCost: o.scryptCost ?? 16384,
     deviceCache: null,
   };

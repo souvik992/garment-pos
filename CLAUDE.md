@@ -1,4 +1,4 @@
-# CLAUDE.md: PosiNext Apparel
+# CLAUDE.md: Garment POS
 
 Offline-first POS for Indian clothing and footwear shops, built on the quickPOS core (`../../pos-backend`).
 
