@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# local shop data (databases, journals, backups): never commit real or demo bills
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# build output
+ui/dist/
+desktop/dist/
+desktop/release/
+
+# logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# secrets
+*.pem
+.env
+.env.*
