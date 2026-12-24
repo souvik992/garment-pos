@@ -26,3 +26,17 @@ second store (Phase 3) needs no migration.
 ## D5 (2026-12-24): in-store barcodes are EAN-13 with prefix 2
 GS1 keeps prefixes 20–29 for use inside one company, so in-store codes never clash with a brand's GS1 barcode. A brand's
 own barcode can be stored on a variant instead.
+
+## D6 (2026-12-24): a bill is not stopped by the stock count
+A scanned piece is in the customer's hands, so by default a bill is saved even when the ledger shows too few pieces; the
+open bill and the saved one list the shortfall (`shortages`), and stock may go below zero until it is counted. Setting
+`block_oversell = 1` refuses such bills instead. **To confirm with pilot shops.**
+
+## D7 (2026-12-24): cashier discount limit 10% of the bill
+A cashier may give up to `cashier_discount_limit_bp` (default 1000 = 10%) of the bill before discount, item and bill
+discounts together, without a manager. Above it, saving needs a manager signed in or a manager's PIN with the request;
+who approved is stored on the bill. **The default is a guess; to confirm with pilot shops.**
+
+## D8 (2026-12-24): a return keeps the rate it was sold at
+A credit note line is scaled from the bill line, so it carries the GST rate chosen when the piece was sold, even if the
+piece's price has changed since. Part returns are proportional; the last return of a line takes exactly what is left.

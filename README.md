@@ -27,7 +27,7 @@ src/core/      pure logic, no I/O: money, discounts, GST (tax.ts), apparel GST s
                barcodes (codes.ts), numbering, UUIDv7, GSTIN
 src/store/     SQLite: connection, transactions, checksummed migrations (schema.ts)
 src/services/  commands: setup, sign-in (auth), catalogue (styles, variants, scan, search, stock grid, adjustments),
-               bill preview (pricing), audit, permissions
+               pricing, bills, credit notes, invoice store (numbers, payments), audit, permissions
 src/http/      local API: routes, request checks, input validation
 src/app.ts     startBackend(), used by `npm start` (src/main.ts)
 test/          one file per area
@@ -44,6 +44,7 @@ docs/          ROADMAP.md (phases and task IDs), DECISIONS.md, mockups/ (clickab
 | Stock ledger by variant and location, adjustments, size × colour grid | Built, tested |
 | Shop setup, roles, hash-chained audit log, idempotent commands | Built, tested |
 | Local HTTP API, sign-in with mobile and PIN, bill preview with per-piece GST | Built, tested |
-| Saving bills, exchanges, labels, UI, desktop app | Next (docs/ROADMAP.md) |
+| Bills: open bill tabs, scan, discounts with approval, split payment, gapless numbers, cancel, credit notes | Built, tested |
+| Exchanges, labels, receipts, UI, desktop app | Next (docs/ROADMAP.md) |
 
 Read `RULES.md` before changing anything. `CLAUDE.md` tells Claude Code how to work here.

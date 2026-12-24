@@ -124,6 +124,39 @@ test('stock adjust needs a reason and a request id', async () => {
   assert.equal((await call('POST', '/api/stock/adjust', { body: { variantId: variantM, qty: -1, note: 'x' }, key: null })).body.error.code, 'REQUEST_ID_REQUIRED');
 });
 
+test('a bill through the API: open a tab, scan, preview payments, save, list, return a piece', async () => {
+  const d = (await call('POST', '/api/drafts', { body: {} })).body;
+  assert.ok(d.id);
+  const scan = await call('POST', `/api/drafts/${d.id}/lines`, { body: { code: barcodeM } });
+  assert.equal(scan.status, 200, JSON.stringify(scan.body));
+  assert.equal(scan.body.lines[0].sku, 'ANK-MAR-M');
+  const lineId = scan.body.lines[0].id;
+  const two = (await call('PATCH', `/api/drafts/${d.id}/lines/${lineId}`, { body: { qty: 2 } })).body;
+  assert.equal(two.pieces, 2);
+  const disc = (await call('PUT', `/api/drafts/${d.id}/discount`, { body: { discount: { type: 'percent', value: 500 } } })).body;
+  assert.equal(disc.needsApproval, false);
+  const total = disc.grandTotal;
+  const chk = (await call('POST', `/api/drafts/${d.id}/payments/check`, { body: { payments: [{ mode: 'CASH', amount: total, tendered: total + 10_000 }] } })).body;
+  assert.deepEqual([chk.ok, chk.changeDue], [true, 10_000]);
+  assert.equal((await call('POST', `/api/drafts/${d.id}/finalize`, { body: { payments: [{ mode: 'CASH', amount: total, price: 1 }] } })).status, 400);
+  const key = rid('fin');
+  const fin = await call('POST', `/api/drafts/${d.id}/finalize`, { body: { payments: [{ mode: 'CASH', amount: total, tendered: total + 10_000 }] }, key });
+  assert.equal(fin.status, 200, JSON.stringify(fin.body));
+  assert.match(fin.body.invoice.invoiceNo, /^A1\/\d{2}-\d{2}\/000001$/);
+  assert.equal(fin.body.changeDue, 10_000);
+  assert.deepEqual((await call('POST', `/api/drafts/${d.id}/finalize`, { body: { payments: [{ mode: 'CASH', amount: total, tendered: total + 10_000 }] }, key })).body, fin.body);
+  assert.equal((await call('GET', '/api/drafts')).body.length, 0);
+  const id = fin.body.invoice.id;
+  assert.equal((await call('GET', '/api/bills')).body[0].id, id);
+  assert.equal((await call('GET', `/api/bills/${id}`)).body.lines[0].qty, 2);
+  const ret = (await call('GET', `/api/bills/${id}/returnable`)).body.lines[0];
+  const pv = (await call('POST', `/api/bills/${id}/returns/preview`, { body: { lines: [{ invoiceLineId: ret.invoiceLineId, qty: 1 }] } })).body;
+  const cn = await call('POST', `/api/bills/${id}/credit-notes`, { body: { lines: [{ invoiceLineId: ret.invoiceLineId, qty: 1 }], reason: 'Too long', refunds: [{ mode: 'CASH', amount: pv.total }] } });
+  assert.equal(cn.status, 200, JSON.stringify(cn.body));
+  assert.equal(cn.body.invoice.docType, 'CREDIT_NOTE');
+  assert.equal((await call('DELETE', `/api/drafts/${d.id}/lines/${lineId}`)).body.error.code, 'ALREADY_BILLED');
+});
+
 test('requests are refused: other Host, form posts, bad JSON, unknown fields, unknown paths', async () => {
   assert.equal((await call('GET', '/api/ping', { host: 'evil.example' })).status, 403);
   assert.equal((await call('POST', '/api/stock/adjust', { body: { variantId: variantM, qty: 1, note: 'x' }, type: 'text/plain' })).status, 415);

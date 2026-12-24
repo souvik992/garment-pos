@@ -148,9 +148,101 @@ CREATE TABLE app_session (
 CREATE INDEX app_session_user ON app_session(user_id);
 `;
 
+// Bills (P1-01). A draft is an open bill on the counter (one per bill tab); it holds only what the cashier chose
+// (variants, quantities, discounts, customer). Prices and GST are worked out from the catalogue every time it is shown,
+// and fixed for good when it is saved as an invoice. Invoices, their lines and payments never change afterwards
+// (triggers); a mistake is corrected by cancelling the same day or by a credit note.
+const V3 = `
+CREATE TABLE bill_draft (
+  id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES device(id),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','billed','discarded')),
+  customer_mobile TEXT, customer_name TEXT, buyer_gstin TEXT, buyer_state TEXT,
+  bill_discount_type TEXT CHECK (bill_discount_type IS NULL OR bill_discount_type IN ('amount','percent')),
+  bill_discount_value INTEGER CHECK (bill_discount_value IS NULL OR bill_discount_value >= 0),
+  created_by TEXT NOT NULL REFERENCES app_user(id), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  CHECK ((bill_discount_type IS NULL) = (bill_discount_value IS NULL))
+);
+CREATE INDEX bill_draft_open ON bill_draft(status, created_at);
+CREATE TABLE bill_draft_line (
+  id TEXT PRIMARY KEY, draft_id TEXT NOT NULL REFERENCES bill_draft(id), line_no INTEGER NOT NULL,
+  variant_id TEXT NOT NULL REFERENCES variant(id), qty INTEGER NOT NULL CHECK (qty BETWEEN 1 AND 1000),
+  discount_type TEXT CHECK (discount_type IS NULL OR discount_type IN ('amount','percent')),
+  discount_value INTEGER CHECK (discount_value IS NULL OR discount_value >= 0),
+  created_at INTEGER NOT NULL,
+  CHECK ((discount_type IS NULL) = (discount_value IS NULL))
+);
+CREATE INDEX bill_draft_line_draft ON bill_draft_line(draft_id, line_no);
+
+-- Gapless numbers per counter, document type and financial year, taken inside the bill transaction.
+CREATE TABLE invoice_series (
+  id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES device(id),
+  doc_type TEXT NOT NULL CHECK (doc_type IN ('TAX_INVOICE','CREDIT_NOTE')), fy TEXT NOT NULL,
+  prefix TEXT NOT NULL, next_no INTEGER NOT NULL CHECK (next_no >= 1),
+  UNIQUE (device_id, doc_type, fy)
+);
+CREATE TABLE invoice (
+  id TEXT PRIMARY KEY, draft_id TEXT UNIQUE REFERENCES bill_draft(id),
+  device_id TEXT NOT NULL REFERENCES device(id), location_id TEXT NOT NULL REFERENCES location(id),
+  doc_type TEXT NOT NULL CHECK (doc_type IN ('TAX_INVOICE','CREDIT_NOTE')),
+  series_id TEXT NOT NULL REFERENCES invoice_series(id), seq_no INTEGER NOT NULL, invoice_no TEXT NOT NULL UNIQUE,
+  issued_at INTEGER NOT NULL, business_date TEXT NOT NULL,
+  customer_mobile TEXT, customer_name TEXT, buyer_gstin TEXT, place_of_supply TEXT NOT NULL,
+  gross_total INTEGER NOT NULL CHECK (gross_total >= 0), discount_total INTEGER NOT NULL CHECK (discount_total >= 0),
+  taxable_total INTEGER NOT NULL CHECK (taxable_total >= 0),
+  cgst INTEGER NOT NULL CHECK (cgst >= 0), sgst INTEGER NOT NULL CHECK (sgst >= 0), igst INTEGER NOT NULL CHECK (igst >= 0),
+  round_off INTEGER NOT NULL, grand_total INTEGER NOT NULL CHECK (grand_total >= 0),
+  original_invoice_id TEXT REFERENCES invoice(id), reason TEXT,
+  created_by TEXT NOT NULL REFERENCES app_user(id), approved_by TEXT REFERENCES app_user(id),
+  status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED','CANCELLED')),
+  cancel_reason TEXT, cancelled_at INTEGER, cancelled_by TEXT REFERENCES app_user(id),
+  UNIQUE (series_id, seq_no),
+  CHECK ((doc_type = 'CREDIT_NOTE') = (original_invoice_id IS NOT NULL))
+);
+CREATE INDEX invoice_day ON invoice(business_date, doc_type);
+CREATE INDEX invoice_original ON invoice(original_invoice_id) WHERE original_invoice_id IS NOT NULL;
+CREATE INDEX invoice_customer ON invoice(customer_mobile) WHERE customer_mobile IS NOT NULL;
+CREATE TABLE invoice_line (
+  id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL REFERENCES invoice(id), line_no INTEGER NOT NULL,
+  variant_id TEXT NOT NULL REFERENCES variant(id), source_line_id TEXT REFERENCES invoice_line(id),
+  sku TEXT NOT NULL, name TEXT NOT NULL, colour TEXT NOT NULL, size TEXT NOT NULL, hsn_code TEXT,
+  qty INTEGER NOT NULL CHECK (qty > 0), mrp INTEGER NOT NULL, unit_price INTEGER NOT NULL,
+  price_includes_tax INTEGER NOT NULL CHECK (price_includes_tax IN (0,1)),
+  gross INTEGER NOT NULL, discount INTEGER NOT NULL, taxable INTEGER NOT NULL, rate_bp INTEGER NOT NULL,
+  cgst INTEGER NOT NULL, sgst INTEGER NOT NULL, igst INTEGER NOT NULL, line_total INTEGER NOT NULL,
+  UNIQUE (invoice_id, line_no)
+);
+CREATE INDEX invoice_line_source ON invoice_line(source_line_id) WHERE source_line_id IS NOT NULL;
+CREATE INDEX invoice_line_variant ON invoice_line(variant_id);
+CREATE TABLE payment (
+  id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL REFERENCES invoice(id),
+  mode TEXT NOT NULL CHECK (mode IN ('CASH','UPI','CARD','OTHER')),
+  amount INTEGER NOT NULL CHECK (amount > 0), tendered INTEGER, reference TEXT, created_at INTEGER NOT NULL
+);
+CREATE INDEX payment_invoice ON payment(invoice_id);
+
+CREATE TRIGGER invoice_immutable BEFORE UPDATE OF
+  id, draft_id, device_id, location_id, doc_type, series_id, seq_no, invoice_no, issued_at, business_date,
+  customer_mobile, customer_name, buyer_gstin, place_of_supply, gross_total, discount_total, taxable_total,
+  cgst, sgst, igst, round_off, grand_total, original_invoice_id, reason, created_by, approved_by ON invoice
+  BEGIN SELECT RAISE(ABORT, 'invoice is immutable'); END;
+CREATE TRIGGER invoice_no_uncancel BEFORE UPDATE OF status ON invoice WHEN OLD.status = 'CANCELLED'
+  BEGIN SELECT RAISE(ABORT, 'a cancelled invoice cannot be reinstated'); END;
+CREATE TRIGGER invoice_no_delete BEFORE DELETE ON invoice BEGIN SELECT RAISE(ABORT, 'invoices cannot be deleted'); END;
+CREATE TRIGGER invoice_line_no_update BEFORE UPDATE ON invoice_line BEGIN SELECT RAISE(ABORT, 'invoice lines are immutable'); END;
+CREATE TRIGGER invoice_line_no_delete BEFORE DELETE ON invoice_line BEGIN SELECT RAISE(ABORT, 'invoice lines cannot be deleted'); END;
+CREATE TRIGGER payment_no_update BEFORE UPDATE ON payment BEGIN SELECT RAISE(ABORT, 'payments are immutable'); END;
+CREATE TRIGGER payment_no_delete BEFORE DELETE ON payment BEGIN SELECT RAISE(ABORT, 'payments cannot be deleted'); END;
+
+-- A cashier may give up to this much discount on a bill (basis points of the bill before discount) without a manager.
+-- block_oversell = 1 refuses a bill when the ledger shows too few pieces; by default the bill goes through (the piece is
+-- in the customer's hands) and the shortfall is reported.
+INSERT INTO settings(key, value) VALUES ('cashier_discount_limit_bp', '1000'), ('block_oversell', '0');
+`;
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'apparel_base', sql: V1 },
   { version: 2, name: 'sessions', sql: V2 },
+  { version: 3, name: 'bills', sql: V3 },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)!.version;

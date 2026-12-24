@@ -19,8 +19,11 @@ Each phase ends at a gate; the next phase starts only when it is met.
 - [ ] **P0-08 Windows desktop app** (Electron host and installer, from quickPOS `desktop/`).
 
 ## Phase 1: Single-store MVP (Feb–Apr 2027)
-- [ ] **P1-01 Bills**: cart on the server, scan to add, item and bill discounts with approval, split payment, gapless numbers,
-  finalize in one transaction with stock moves (`sale`), credit notes. Bill lines point to variants.
+- [x] **P1-01 Bills** (2026-12-24, `src/services/bills.ts`, `creditNotes.ts`, `invoiceStore.ts`): open bills on the server
+  (up to 9 tabs), scan to add, change quantity and size, item and bill discounts with manager approval over the cashier limit,
+  customer and buyer GSTIN (IGST), split payment with change, gapless numbers, saving in one transaction with a `sale` stock
+  move per line, same-day cancel, credit notes with refunds. Accept: `test/bills.test.ts`, `test/http.test.ts`.
+  Needs a human review (RULES 10: tax, numbering, payments). Store credit instead of a refund comes with P1-03.
 - [ ] **P1-02 Billing screen**: keyboard-first layout from the mock-up (F2–F12, Ctrl+P/M/T/W), bill tabs, size picker, F6 change size.
 - [ ] **P1-03 Exchange in one bill**: return lines + new lines, pay or refund the difference, credit-note voucher, return window.
 - [ ] **P1-04 Barcode labels**: label designer, TSPL and ZPL printers, print from a style or a GRN, PDF fallback.

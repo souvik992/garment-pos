@@ -45,7 +45,7 @@ export interface CreatedStyle { styleId: string; code: string; variants: Created
 const bad = (field: string, msg: string): never => { throw new AppError('VALIDATION', msg, 400, { fields: { [field]: msg } }); };
 const isMoney = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= MAX_PRICE;
 
-function defaultLocation(ctx: Ctx): string {
+export function defaultLocation(ctx: Ctx): string {
   const s = get<{ value: string }>(ctx.db, "SELECT value FROM settings WHERE key='default_location'");
   if (!s) throw new AppError('NOT_SETUP', 'This shop has not been set up yet.', 409);
   return s.value;

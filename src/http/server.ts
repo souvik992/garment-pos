@@ -12,7 +12,10 @@ import { setupShop } from '../services/setup.ts';
 import { adjustStock, createStyle, findByScan, searchStyles, styleGrid, MAX_OPENING_QTY } from '../services/catalog.ts';
 import { previewBill, MAX_LINES, MAX_PIECES } from '../services/pricing.ts';
 import { assertPerm } from '../services/permissions.ts';
-import { arr, bool, dict, discount, int, nullable, obj, oneOf, opt, str } from './validate.ts';
+import { addLine, cancelBill, checkPayments, createDraft, discardDraft, finalizeBill, getBill, getDraft, listBills, listOpenDrafts,
+  removeLine, setBillDiscount, setCustomer, updateLine } from '../services/bills.ts';
+import { createCreditNote, previewReturn, returnable } from '../services/creditNotes.ts';
+import { arr, bool, dict, discount, int, nullable, obj, oneOf, opt, override, payment, str } from './validate.ts';
 import type { V } from './validate.ts';
 
 interface RC { ctx: Ctx; actor: Actor; params: Record<string, string>; query: URLSearchParams; body: unknown; requestId: string; token: string | undefined }
@@ -87,6 +90,46 @@ export function buildRoutes(): Route[] {
     lines: arr(obj({ variantId: ID, qty: int({ min: 1, max: MAX_PIECES }), discount: opt(nullable(discount)) }), { max: MAX_LINES }),
     billDiscount: opt(nullable(discount)), buyerState: opt(nullable(str({ max: 2 }))),
   }))));
+
+  // ---- bills (P1-01) ----
+  const PAYMENTS = arr(payment, { max: 6 });
+  const RETURN_LINES = arr(obj({ invoiceLineId: ID, qty: int({ min: 1, max: MAX_PIECES }) }), { max: MAX_LINES });
+  add('GET', '/api/drafts', {}, (c) => listOpenDrafts(c.ctx, c.actor));
+  add('POST', '/api/drafts', {}, (c) => { body(c, obj({})); return createDraft(c.ctx, c.requestId, c.actor); });
+  add('GET', '/api/drafts/:id', {}, (c) => getDraft(c.ctx, c.actor, c.params.id!));
+  add('POST', '/api/drafts/:id/lines', {}, (c) => addLine(c.ctx, c.requestId, c.actor, {
+    draftId: c.params.id!, ...body(c, obj({ code: opt(str({ min: 1, max: 32 })), variantId: opt(ID), qty: opt(int({ min: 1, max: MAX_PIECES })) })),
+  }));
+  add('PATCH', '/api/drafts/:id/lines/:lineId', {}, (c) => updateLine(c.ctx, c.requestId, c.actor, {
+    draftId: c.params.id!, lineId: c.params.lineId!,
+    ...body(c, obj({ qty: opt(int({ min: 1, max: MAX_PIECES })), discount: opt(nullable(discount)), variantId: opt(ID) })),
+  }));
+  add('DELETE', '/api/drafts/:id/lines/:lineId', {}, (c) => removeLine(c.ctx, c.requestId, c.actor, { draftId: c.params.id!, lineId: c.params.lineId! }));
+  add('PUT', '/api/drafts/:id/discount', {}, (c) => setBillDiscount(c.ctx, c.requestId, c.actor, {
+    draftId: c.params.id!, discount: body(c, obj({ discount: nullable(discount) })).discount,
+  }));
+  add('PUT', '/api/drafts/:id/customer', {}, (c) => setCustomer(c.ctx, c.requestId, c.actor, {
+    draftId: c.params.id!, ...body(c, obj({ mobile: opt(nullable(str({ max: 10 }))), name: opt(nullable(str({ max: 80 }))),
+      gstin: opt(nullable(str({ max: 15 }))), state: opt(nullable(str({ max: 2 }))) })),
+  }));
+  add('POST', '/api/drafts/:id/discard', {}, (c) => { body(c, obj({})); return discardDraft(c.ctx, c.requestId, c.actor, { draftId: c.params.id! }); });
+  add('POST', '/api/drafts/:id/payments/check', { idem: false }, (c) => checkPayments(c.ctx, c.actor, c.params.id!, body(c, obj({ payments: PAYMENTS })).payments));
+  add('POST', '/api/drafts/:id/finalize', {}, (c) => finalizeBill(c.ctx, c.requestId, c.actor, {
+    draftId: c.params.id!, ...body(c, obj({ payments: PAYMENTS, override: opt(nullable(override)) })),
+  }));
+
+  add('GET', '/api/bills', {}, (c) => listBills(c.ctx, c.actor, {
+    day: c.query.get('day') ?? undefined, q: c.query.get('q') ?? undefined, limit: Number(c.query.get('limit') ?? 50) || 50,
+  }));
+  add('GET', '/api/bills/:id', {}, (c) => getBill(c.ctx, c.actor, c.params.id!));
+  add('POST', '/api/bills/:id/cancel', {}, (c) => cancelBill(c.ctx, c.requestId, c.actor, {
+    invoiceId: c.params.id!, ...body(c, obj({ reason: str({ max: 200 }), override: opt(nullable(override)) })),
+  }));
+  add('GET', '/api/bills/:id/returnable', {}, (c) => returnable(c.ctx, c.actor, c.params.id!));
+  add('POST', '/api/bills/:id/returns/preview', { idem: false }, (c) => previewReturn(c.ctx, c.actor, c.params.id!, body(c, obj({ lines: RETURN_LINES })).lines));
+  add('POST', '/api/bills/:id/credit-notes', {}, (c) => createCreditNote(c.ctx, c.requestId, c.actor, {
+    invoiceId: c.params.id!, ...body(c, obj({ lines: RETURN_LINES, reason: str({ max: 200 }), refunds: PAYMENTS, override: opt(nullable(override)) })),
+  }));
 
   return routes;
 }
